@@ -90,7 +90,7 @@ class CapabilitiesTests(unittest.TestCase):
         self.assertEqual(json.loads(out)["engine"], "faster-whisper")
 
     def test_version_was_bumped_for_the_engine_field(self):
-        self.assertEqual(cli.__version__, "1.1.0")
+        self.assertEqual(cli.__version__, "1.2.0")
 
     def test_reports_missing_diarization(self):
         _, out = self.run_capabilities(False, ("--capabilities", "--json"))

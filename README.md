@@ -200,13 +200,15 @@ progress, goes to stderr. A flag run never prompts, so the speaker-naming step
 is skipped. To add names afterwards, run `.venv/bin/python name_speakers.py`
 and give it the transcript when it asks, or pass the transcript as its
 argument (see [Naming the speakers](#naming-the-speakers)). The Claude Code
-plugin does this for you: it opens a window for the naming step.
+plugin can do this for you: if you ask for names, it opens a window for the
+naming step when the run finishes.
 
 `--capabilities` prints
-`{"diarization": true, "engine": "mlx", "languages": ["he", "en"], "version": "1.1.0"}`.
+`{"diarization": true, "engine": "mlx", "languages": ["he", "en"], "version": "1.2.0"}`.
 `diarization` is false when the extras from `./setup.sh --with-diarization` are
 not installed. `engine` is `"mlx"`, `"faster-whisper"`, or `null` when neither
-is installed. Version 1.1.0 added the `engine` field.
+is installed. Version 1.1.0 added the `engine` field. Version 1.2.0 added
+`plugin_runner.py run --name-speakers` and the `naming` part of its report.
 
 | Exit code | Meaning |
 |-----------|---------|
@@ -255,22 +257,28 @@ Usage:
 /transcribe ~/Downloads/call.m4a he
 /transcribe ~/Downloads/call.m4a en speakers
 /transcribe ~/Downloads/call.m4a he speakers 3
+/transcribe ~/Downloads/call.m4a he speakers 2 names
+/transcribe ~/Downloads/call.m4a en speakers nonames
 /transcribe ~/Downloads/call.m4a en nospeakers
 ```
 
 You can also drag a file into the terminal after `/transcribe `. Whatever the
 command leaves out, Claude asks: Hebrew or English (never guessed, for the
 reason in [Notes on the transcription settings](#notes-on-the-transcription-settings)),
-and whether to label speakers. `TRANSCRIBE_LANG` set in your shell answers the
+whether to label speakers, and, when they are labelled, whether to name them
+when the transcription finishes (`names` or `nonames` after `speakers` answers
+that). All of these come in one question dialog before the run starts, and
+nothing is asked after it. `TRANSCRIBE_LANG` set in your shell answers the
 language question. When the run ends Claude reports the transcript path, the
 time taken, the language and the number of speakers.
 
-After a run with speaker labels, the plugin opens a new terminal window on
-your screen, already running the naming prompt on the new transcript: it shows
+If you chose to name the speakers, the run itself opens a new terminal window
+on your screen as soon as the labelled transcript is written, already running
+the naming prompt on it (`plugin_runner.py run --name-speakers`): it shows
 each speaker's longest lines and asks for a name, as the script does at the
 end of an interactive run. Claude only learns whether the window opened. Type
-the names there, then press Enter to close the window. How the window is
-opened:
+the names there, then press Enter to close the window. A window that cannot
+open never makes the transcription count as failed. How the window is opened:
 
 | System | How |
 |--------|-----|
@@ -320,16 +328,20 @@ Claude not to open the transcript or the logs. If you ask Claude to summarise
 or quote the transcript, it reads the file then, and that text is sent to
 Anthropic like anything else you show Claude. Naming the speakers has to show
 transcript lines, so it happens in the window the plugin opens on your screen,
-never in Claude's output: `plugin_runner.py name` reports only whether the
-window opened, how, and the fallback command.
+never in Claude's output: the `naming` part of the run's JSON says only
+whether the window opened, how, and the fallback command.
 
 `plugin_runner.py` can be run by hand, which helps when something goes wrong:
 
 ```
 python3 plugin_runner.py status --data-dir /some/folder
 python3 plugin_runner.py run --data-dir /some/folder -- --file call.m4a --lang en
+python3 plugin_runner.py run --data-dir /some/folder --name-speakers -- --file call.m4a --lang en --speakers auto
 python3 plugin_runner.py name --data-dir /some/folder -- --file call_speakers.txt
 ```
+
+`name` opens the naming window for a transcript that already exists. The skill
+does not use it; it passes `--name-speakers` to `run` instead.
 
 ## How it works
 
@@ -716,7 +728,7 @@ already have.
 | `platform_hints.py` | Install advice that differs by operating system |
 | `install.py` | The installer for every platform; `setup.sh` wraps it |
 | `plugin_runner.py` | The one script the Claude Code skill calls: `status`, `install`, `run`, `name`, each printing one JSON object |
-| `claude_plugin/` | The runner's parts: which venv to use (`venv_location.py`), the status report (`status_report.py`), the install step (`install_step.py`), a transcription run that keeps transcript text off stdout (`transcription_run.py`), requirements change detection (`requirements_snapshot.py`), logs (`run_logs.py`), the injectable machine probes (`host_system.py`), opening the speaker-naming window (`naming_window.py`) with one command builder per OS (`window_commands.py`) |
+| `claude_plugin/` | The runner's parts: which venv to use (`venv_location.py`), the status report (`status_report.py`), the install step (`install_step.py`), a transcription run that keeps transcript text off stdout (`transcription_run.py`), a run followed by the naming window when asked (`run_and_name.py`), requirements change detection (`requirements_snapshot.py`), logs (`run_logs.py`), the injectable machine probes (`host_system.py`), opening the speaker-naming window (`naming_window.py`) with one command builder per OS (`window_commands.py`) |
 | `.claude-plugin/` | Claude Code plugin and marketplace manifests |
 | `skills/transcribe/SKILL.md` | The `/transcribe` command: instructions Claude follows |
 | `tests/` | Unit tests for both modes, both engines and the plugin runner; no model download |

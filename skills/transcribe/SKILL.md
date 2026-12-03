@@ -1,7 +1,7 @@
 ---
 name: transcribe
 description: Transcribe a Hebrew or English audio file on this machine with Whisper, optionally labelling who spoke, and report where the transcript was saved. Use when the user wants a recording, call, meeting or voice memo turned into text. The audio never leaves the computer.
-argument-hint: <audio file> [he|en] [speakers [N] | nospeakers]
+argument-hint: <audio file> [he|en] [speakers [N] [names|nonames] | nospeakers]
 allowed-tools:
   - Bash(python3 "${CLAUDE_PLUGIN_ROOT}/plugin_runner.py" *)
   - Bash(py "${CLAUDE_PLUGIN_ROOT}/plugin_runner.py" *)
@@ -22,9 +22,10 @@ Everything goes through one script, which prints one JSON object per call. Run i
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/plugin_runner.py" status --data-dir "${CLAUDE_PLUGIN_DATA}"
 python3 "${CLAUDE_PLUGIN_ROOT}/plugin_runner.py" install --data-dir "${CLAUDE_PLUGIN_DATA}" [--with-diarization] [--gpu]
-python3 "${CLAUDE_PLUGIN_ROOT}/plugin_runner.py" run --data-dir "${CLAUDE_PLUGIN_DATA}" -- --file '<path>' --lang <he|en> [--speakers auto|N]
-python3 "${CLAUDE_PLUGIN_ROOT}/plugin_runner.py" name --data-dir "${CLAUDE_PLUGIN_DATA}" -- --file '<transcript path>'
+python3 "${CLAUDE_PLUGIN_ROOT}/plugin_runner.py" run --data-dir "${CLAUDE_PLUGIN_DATA}" [--name-speakers] -- --file '<path>' --lang <he|en> [--speakers auto|N]
 ```
+
+The script also has a `name` command for opening the naming window on an existing transcript by hand. This skill does not use it: `run --name-speakers` opens that window itself.
 
 ## Privacy comes first
 
@@ -32,10 +33,11 @@ Do not open, read, preview, summarise or quote the transcript file or the log fi
 
 ## 1. Read the arguments
 
-From the text above take the audio path and up to two options, which can only appear as trailing words:
+From the text above take the audio path and up to three options, which can only appear as trailing words:
 
 - `he` or `en`: the language.
 - `speakers` (count detected automatically), `speakers N` with N a positive whole number, or `nospeakers`.
+- `names` or `nonames`, only after `speakers` or `speakers N`: whether to name the speakers when the transcription finishes.
 
 Everything before those trailing words is the path, spaces included. Remove surrounding quotes. On macOS and Linux a path dragged into the terminal arrives with backslash escapes such as `My\ Call.m4a`; turn `\ ` back into a space and drop the other escaping backslashes. On Windows a backslash is the folder separator, so leave it alone.
 
@@ -63,19 +65,21 @@ Then ask with AskUserQuestion: install the base only (recommended unless they wa
 
 On a yes, run `install`, adding `--with-diarization` if they chose speaker labels, and `--gpu` when `platform` is `win32` or starts with `linux` and `nvidia_gpu_detected` is true. Run it with `run_in_background: true`, because it can take longer than the Bash tool's time limit, and wait for the notification. If `ok` is false, show `log_tail` and the `log` path and stop. Otherwise run `status` again.
 
-## 4. Language and speakers
+## 4. Language, speakers and naming
 
 Language: use the one in the arguments, else `default_language`. If neither exists, ask Hebrew or English. Never guess from the file name or anything else. The Hebrew model's own language detection is unreliable, so the tool always needs to be told, and a wrong pick wastes the whole run.
 
 Speakers: `speakers` means `--speakers auto`, `speakers N` means `--speakers N`, `nospeakers` means no flag. If none of these was given, ask: no speaker labels, yes with the count detected automatically, or yes with a count they type.
 
-When both are unknown, ask both in one AskUserQuestion call.
+Naming: `names` means yes and `nonames` means no. If neither was given and speaker labels are wanted or still unknown, ask "If speaker labels are on, name the speakers when the transcription finishes?" with two options: yes (a window opens on your screen showing a few lines per speaker, and you type their names there) or no. When the user turns speaker labels off, the naming answer does not matter. With `nospeakers` never ask it.
+
+Ask every question that is still open in one AskUserQuestion call, so the user answers everything once, before the run. Never ask anything after the run has started.
 
 If speaker labels are wanted and `capabilities.diarization` is false, ask whether to install them now (about 1.2 GB; run `install --with-diarization`, plus `--gpu` under the rule above, in the background as in step 3) or to continue without labels.
 
 ## 5. Run
 
-Run `run` with `run_in_background: true`; a long recording takes many minutes. Tell the user it has started and that the progress log is `${CLAUDE_PLUGIN_DATA}/logs/last-run.log`, so they can follow it themselves:
+Add `--name-speakers` before the `--` when speaker labels are on and the user chose to name the speakers. Run `run` with `run_in_background: true`; a long recording takes many minutes. Tell the user it has started and that the progress log is `${CLAUDE_PLUGIN_DATA}/logs/last-run.log`, so they can follow it themselves:
 
 - macOS and Linux: `tail -f '${CLAUDE_PLUGIN_DATA}/logs/last-run.log'`
 - Windows PowerShell: `Get-Content -Wait '${CLAUDE_PLUGIN_DATA}/logs/last-run.log'`
@@ -86,6 +90,13 @@ Then wait for the notification. Do not read the log yourself while it runs.
 
 Use only the JSON. Its text is ASCII, so a Hebrew file name arrives as `\u05..` escapes; show it decoded. On success (`ok` true) give `result.output` (the transcript path), `result.elapsed_s` as the time taken, `result.language`, and `result.speakers` when it is not null.
 
+Then report `naming`, which is null unless naming was asked for and the transcript has speaker labels. The window opened during the run; do not run anything else afterwards. It shows a few lines per speaker and asks for their names. You never see those lines, and you must not read the transcript to help.
+
+- `naming.opened` true: tell the user a window has opened on their screen where they can name the speakers, and that the sample lines it shows stay on their machine.
+- `naming.opened` false: the window could not be opened (`reason` says why, for example `remote_session` or `no_display`). Give them `manual_command` to paste into their own terminal; it asks the same questions there. If `manual_command` is null, say naming was skipped and give the `reason`.
+
+Do not wait for the naming to finish or ask whether it went well; the window handles it.
+
 On failure give `message` and what the exit code means:
 
 - 2: the input was refused (missing or unreadable file, unknown language, output already exists).
@@ -94,14 +105,5 @@ On failure give `message` and what the exit code means:
 - 1 or anything else: an error during transcription. Give the `log` path; the user can open it.
 
 An object with an `error` field (`not_installed`, `usage`) comes from the script itself, not from a transcription: show its `message`, and for `not_installed` go back to step 3.
-
-## 7. Naming the speakers
-
-After a success where `result.speakers` is not null and is above 0, run `name` on `result.output`, quoting the path the same way as in step 1. It returns at once; do not run it in the background. It opens a terminal window on the user's screen that shows a few lines per speaker and asks for their names. You never see those lines, and you must not read the transcript to help.
-
-- `opened` true: tell the user a window has opened where they can name the speakers, and that the sample lines it shows stay on their machine.
-- `opened` false: the window could not be opened (`reason` says why, for example `remote_session` or `no_display`). Give them `manual_command` to paste into their own terminal; it asks the same questions there. If `manual_command` is null, skip naming.
-
-Do not wait for the naming to finish or ask whether it went well; the window handles it.
 
 After a success you may add one line: they can ask you for a summary of the transcript, which sends its text to Anthropic.

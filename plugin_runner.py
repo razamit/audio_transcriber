@@ -3,7 +3,7 @@
 
     python3 plugin_runner.py status  --data-dir DIR
     python3 plugin_runner.py install --data-dir DIR [--with-diarization] [--gpu]
-    python3 plugin_runner.py run     --data-dir DIR -- <transcribe.py flags>
+    python3 plugin_runner.py run     --data-dir DIR [--name-speakers] -- <transcribe.py flags>
     python3 plugin_runner.py name    --data-dir DIR -- --file <transcript>
 
 (`py` in place of `python3` on Windows.) Each prints one JSON object on
@@ -18,7 +18,9 @@ stderr carries the transcript, so `run` writes it to a log and never prints
 it (see claude_plugin/transcription_run.py). `name` keeps the same rule for
 speaker naming, which has to show transcript lines: it opens a terminal window
 on the user's screen to do it, and reports only whether the window opened
-(see claude_plugin/naming_window.py).
+(see claude_plugin/naming_window.py). `run --name-speakers` opens that same
+window itself once a labelled transcription succeeds, so the skill runs
+nothing after the transcription (see claude_plugin/run_and_name.py).
 
 Standard library only, because it runs with the system Python. `--` before
 the transcribe.py flags is optional, since some shells drop it. The JSON is
@@ -35,8 +37,8 @@ sys.dont_write_bytecode = True  # nothing may be written into the plugin folder
 from claude_plugin.host_system import REPO_FOLDER, real_host_system
 from claude_plugin.install_step import run_install
 from claude_plugin.naming_window import open_naming_window
+from claude_plugin.run_and_name import run_and_maybe_name
 from claude_plugin.status_report import build_status
-from claude_plugin.transcription_run import run_transcription
 from claude_plugin.venv_location import resolve_venv
 
 EXIT_OK = 0
@@ -66,6 +68,9 @@ def build_parser():
         if name == "install":
             command.add_argument("--with-diarization", action="store_true")
             command.add_argument("--gpu", action="store_true")
+        if name == "run":
+            command.add_argument("--name-speakers", action="store_true",
+                                 help="open the naming window after a labelled transcription")
     return parser
 
 
@@ -113,7 +118,8 @@ def run_command(options, passthrough_flags, host, repo_folder):
     if python is None:
         return {"ok": False, "exit_code": EXIT_ERROR, "error": "not_installed",
                 "message": "The transcriber is not installed yet. Run install first."}, EXIT_ERROR
-    return run_transcription(data_dir, python, passthrough_flags, repo_folder, host)
+    return run_and_maybe_name(data_dir, python, passthrough_flags, options.name_speakers,
+                              repo_folder, host)
 
 
 def process_exit_code(exit_code):
