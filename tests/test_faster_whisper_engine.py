@@ -7,12 +7,13 @@ settings, the model choice per device and the result shape are all checked.
 import contextlib
 import importlib.util
 import os
+from pathlib import Path
 import shutil
 import subprocess
 import types
 import unittest
 
-from audio_decoding import decode_for_whisper
+from audio_decoding import decode_for_whisper, decode_to_waveform, decode_with_ffmpeg
 from engines.decoding import decoding_options
 from engines.device_plan import choose_device, cpu_plan, cpu_thread_count, detect_device_plan
 from engines.faster_whisper_engine import FasterWhisperEngine
@@ -230,8 +231,8 @@ class FakeMlxWhisper:
     def __init__(self):
         self.calls = []
 
-    def transcribe(self, audio_path, **options):
-        self.calls.append((audio_path, options))
+    def transcribe(self, audio, **options):
+        self.calls.append((audio, options))
         return {"text": " hi", "segments": []}
 
 
@@ -245,9 +246,11 @@ class MlxEngineTests(unittest.TestCase):
             wrapped.append("entered")
             yield
 
-        MlxWhisperEngine(lambda: fake, recording_wrapper).transcribe("call.m4a", PROFILES["he"])
-        audio_path, options = fake.calls[0]
-        self.assertEqual(audio_path, "call.m4a")
+        engine = MlxWhisperEngine(lambda: fake, recording_wrapper,
+                                  decode_audio=lambda path: ("samples of", path))
+        engine.transcribe("call.m4a", PROFILES["he"])
+        audio, options = fake.calls[0]
+        self.assertEqual(audio, ("samples of", "call.m4a"))
         self.assertEqual(options, {
             "path_or_hf_repo": "mlx-community/ivrit-ai-whisper-large-v3-mlx",
             "verbose": True, "language": "he", **SHARED_SETTINGS,
@@ -269,9 +272,89 @@ class WhisperAudioDecodingTests(ScratchFolderTestCase):
         self.assertEqual((samples.dtype.name, samples.shape), ("float32", (8000,)))
         self.assertTrue(0.05 < float(abs(samples).max()) <= 1.0)
 
-    def test_undecodable_file_raises(self):
-        with self.assertRaises(RuntimeError):
-            decode_for_whisper(self.audio_path)  # "not really audio"
+    def stereo_recording(self, source):
+        path = Path(self.folder, "stereo.wav")
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi",
+                        "-i", source, "-ac", "2", path], check=True)
+        return path
+
+    def uneven_tone(self):
+        # Six seconds at each level, with a 40 dB drop halfway through.
+        # Duplicate the tone at full level in each channel. Automatic mono
+        # to stereo conversion attenuates both channels by 3 dB.
+        return self.stereo_recording(
+            "aevalsrc='if(lt(t,6),0.9,0.009)*sin(2*PI*440*t)':s=48000:d=12,"
+            "pan=stereo|c0=c0|c1=c0")
+
+    def middle_peaks(self, samples):
+        # Compare the middle of each part, away from the gain transition.
+        loud = abs(samples[32000:64000]).max()
+        quiet = abs(samples[128000:160000]).max()
+        return loud, quiet
+
+    def test_both_engines_get_identical_leveled_mono_samples(self):
+        import numpy
+
+        path = self.uneven_tone()
+        original = path.read_bytes()
+        fake = FakeMlxWhisper()
+        MlxWhisperEngine(lambda: fake, contextlib.nullcontext).transcribe(path, PROFILES["he"])
+        faster = FasterWhisperEngine(lambda: cpu_plan(4), lambda: FAKE_FASTER_WHISPER,
+                                     write_progress_line=lambda line: None)
+        faster.transcribe(path, PROFILES["he"])
+        samples = fake.calls[0][0]
+        faster_samples, _ = FakeWhisperModel.instances[-1].transcribe_calls[0]
+        numpy.testing.assert_array_equal(samples, faster_samples)
+        self.assertEqual(samples.shape, (12 * 16000,))
+        loud, quiet = self.middle_peaks(samples)
+        self.assertGreater(loud, 0.5)
+        self.assertTrue(0.7 < quiet / loud < 1.3)
+        self.assertEqual(path.read_bytes(), original)
+
+    @unittest.skipUnless(importlib.util.find_spec("torch"), "needs torch")
+    def test_speaker_waveform_keeps_the_original_level_difference(self):
+        samples = decode_to_waveform(self.uneven_tone())["waveform"][0].numpy()
+        loud, quiet = self.middle_peaks(samples)
+        self.assertAlmostEqual(quiet / loud, 0.01, delta=0.001)
+
+    def test_joined_mp3_keeps_tone_timing_across_format_changes(self):
+        import numpy
+
+        encoders = subprocess.check_output(["ffmpeg", "-v", "error", "-encoders"])
+        if b"libmp3lame" not in encoders:
+            self.skipTest("needs ffmpeg with libmp3lame")
+
+        def tone(frequency, channels=1, rate=44100):
+            return subprocess.check_output([
+                "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
+                f"sine=frequency={frequency}:duration=10:sample_rate={rate}",
+                "-ac", str(channels), "-c:a", "libmp3lame", "-f", "mp3", "-",
+            ])
+
+        first, last = tone(440), tone(880)
+        path = Path(self.folder, "joined.mp3")
+        for change in ({"channels": 2}, {"rate": 48000}):
+            with self.subTest(change=change):
+                path.write_bytes(first + tone(660, **change) + last)
+                plain = numpy.frombuffer(decode_with_ffmpeg(path, 16000, "s16le"), numpy.int16)
+                leveled = decode_for_whisper(path)
+                self.assertEqual(len(leveled), len(plain))
+                # Gain preserves polarity at every sample, including each tone's
+                # onset. Ignore values near zero where rounding can hide the sign.
+                audible = abs(plain) > 10
+                numpy.testing.assert_array_equal(leveled[audible] > 0, plain[audible] > 0)
+
+    def test_silence_stays_silent(self):
+        samples = decode_for_whisper(self.stereo_recording("anullsrc=r=48000:d=3"))
+        self.assertEqual(samples.shape, (48000,))
+        self.assertFalse(samples.any())
+
+    def test_undecodable_file_raises_for_both_engines(self):
+        for engine in (MlxWhisperEngine(lambda: FakeMlxWhisper()),
+                       FasterWhisperEngine(lambda: cpu_plan(4), lambda: FAKE_FASTER_WHISPER)):
+            with self.subTest(engine=engine.key), self.assertRaisesRegex(
+                    RuntimeError, "ffmpeg could not decode"):
+                engine.transcribe(self.audio_path, PROFILES["he"])
 
 
 class ProgressFormatTests(unittest.TestCase):

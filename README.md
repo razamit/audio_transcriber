@@ -356,6 +356,8 @@ has no concept of words.**
                                    |
                  +-----------------+-----------------+
                  |                                   |
+                 |                         even out volume
+                 |                                   |
          pyannote  Community-1         mlx-whisper or faster-whisper
          "who spoke when"                     "what was said"
                  |                                   |
@@ -376,9 +378,9 @@ has no concept of words.**
 
 Step by step:
 
-1. **Decode.** Whatever you hand it — `.m4a`, `.mp3`, `.wav` — is decoded to the
-   16 kHz mono audio both models expect. This is why ffmpeg is a hard
-   requirement: without it Whisper cannot open anything.
+1. **Decode.** ffmpeg converts the recording to 16 kHz mono and evens out
+   the volume only for Whisper. Speaker labels use the original levels.
+   The recording stays unchanged and no audio copy is saved.
 2. **Diarize** (only if you asked for speakers). pyannote finds speech regions,
    detects speaker changes, extracts a voice fingerprint per region, and
    clusters those fingerprints into N speakers. It outputs time ranges with
@@ -718,7 +720,7 @@ already have.
 | `paths.py` | Drag-and-drop path cleanup, output naming, ffmpeg check |
 | `transcription.py` | Running Whisper through the engine chosen for this machine |
 | `engines/` | The two Whisper engines (`mlx_engine.py`, `faster_whisper_engine.py`), choosing one (`selection.py`), the shared decoding settings (`decoding.py`), GPU detection (`device_plan.py`, `cuda_libraries.py`) |
-| `audio_decoding.py` | Decoding audio for pyannote and faster-whisper through ffmpeg, tolerating bad frames |
+| `audio_decoding.py` | ffmpeg decoding for pyannote and both Whisper engines, with volume leveling for Whisper |
 | `diarization.py` | Running pyannote; merging speakers into segments |
 | `transcript_output.py` | Rendering and writing both transcript formats |
 | `speaker_names.py` | Replacing `SPEAKER_00` with real names |
@@ -763,9 +765,13 @@ Two details that look odd but are deliberate:
   difference remains: when a segment falls back to sampling at a higher
   temperature, faster-whisper keeps the best of 5 samples where mlx-whisper
   takes one. faster-whisper's optional voice-activity filter stays off, as
-  mlx-whisper has none. faster-whisper is also handed audio decoded by the ffmpeg CLI the
-  way mlx-whisper decodes it, rather than through its own PyAV loader, so both
-  engines hear identical samples.
+  mlx-whisper has none. Both engines receive identical samples from ffmpeg.
+- **Whisper hears a copy with the volume evened out.** Left as recorded, it
+  drops speech about 30 dB or more quieter than the loud parts, without a
+  warning. ffmpeg's `dynaudnorm` brings most of it back. A quiet reply of
+  about 2 seconds or less between loud ones is only partly helped. A few words
+  can come out differently in any recording; on clean speech and with
+  background music the number of errors stayed about the same.
 - **`hallucination_silence_threshold=2.0` is currently inert.** mlx-whisper
   0.4.3 only consults it when `word_timestamps=True`, and unlike openai-whisper
   it does not raise an error for the combination. faster-whisper 1.2.1 behaves

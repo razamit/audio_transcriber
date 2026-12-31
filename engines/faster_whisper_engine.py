@@ -3,9 +3,8 @@
 Runs the same Whisper models as the MLX engine, converted to CTranslate2
 format, on an NVIDIA GPU when one works and on the CPU otherwise (see
 device_plan.py). Decoding settings are shared with the MLX engine through
-decoding.py, plus a beam size of 1 set here so both decode greedily. Audio is
-decoded by the ffmpeg CLI, as mlx-whisper does it, rather than by faster-whisper's
-PyAV loader (see audio_decoding.py).
+decoding.py, plus a beam size of 1 set here so both decode greedily.
+Both engines get the same volume-leveled samples from audio_decoding.py.
 
 If the GPU fails while loading the model or transcribing (running out of
 memory on a small card is the usual cause, more so when speaker labelling
