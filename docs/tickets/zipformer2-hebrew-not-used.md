@@ -22,6 +22,12 @@ Apple M5 Pro, but it makes more word errors on every Hebrew set tested.
 - It installed from PyPI on the Mac without a build step. Windows and Linux
   were not tried.
 
+- A further training of it, `ttv20/zipformer2-he-personal-v7` (General 20/90),
+  was measured the same day: better on read sentences (14.67 against 15.82 on
+  the clean ones), level on broadcast clips, still behind Whisper on every set.
+  Its page allows non-commercial research only, so this tool could not offer it.
+  It takes short clips, so long files have to be cut at pauses first.
+
 ## Why it matters
 As with TinyASR, the case for it is a computer without a usable GPU, where
 Whisper is slowest. Its speed there was not measured.

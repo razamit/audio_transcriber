@@ -3,6 +3,38 @@
 Newest first. See the `devlog` conventions: each entry states what shipped, its
 scope, its status, and the proof.
 
+**2026-12-31: The models suggested in the replies to the X post, checked against Whisper (measurement and docs only; no change to the tool; downloads from Hugging Face and PyPI, no paid API calls). ✅ DONE: measured on one Mac only. Amit stays with Whisper (decision row 11).**
+All 8 direct replies and the 3 answers under them were read through X search in the Grok CLI. X shows 8 replies and 0 quotes, and the search found no quote post. What they suggest:
+
+| Suggested | What it is | Result |
+|---|---|---|
+| `ivrit-ai/zipformer2-66m-streaming-he` (2 people) | open model | measured earlier today, not used (decision row 10) |
+| `ttv20/zipformer2-he-personal-v7` | open to download, a further training of the model above | measured, table below |
+| adva.ttv20.com | a page that runs the same v7 model in the browser | not run by itself; its smaller file may score a little differently |
+| Soniox | paid online service | not measured; published figures below |
+| leaderboard.ivrit.ai | a ranking by ivrit.ai, not a model | read, figures below |
+
+v7 is the General 20/90 file its page names as best on public sets: revision `3ba6e7d7`, 63 MB zip, int8, sherpa-onnx 2.0.4 on the CPU, 4 threads, beam 4, 0.5 s of silence at the end, as in its package. Same clips and scoring as before; the other columns are the results on file. It takes whole clips only and its page says to split long files at pauses, so the interview and the hour were cut with the voice detector in its package (the 5 minutes in one piece end in an error). Its check that skips clips without speech was left out.
+
+| Public Hebrew set (WER / CER) | Whisper | TinyASR | Zipformer2 | Zipformer2 v7 |
+|---|---|---|---|---|
+| FLEURS, read sentences, 792 clips | 17.45 / 8.76 | 20.73 / 10.21 | 23.03 / 10.85 | 21.73 / 10.45 |
+| The 500 FLEURS clips ivrit.ai marked clean | 10.11 / 3.42 | 13.93 / 4.79 | 15.82 / 5.35 | 14.67 / 4.97 |
+| KAN broadcast clips, 800 clips | 7.97 / 3.59 | 12.01 / 6.85 | 11.60 / 5.87 | 11.85 / 6.03 |
+| One interview, 5 minutes | 1.48 / 0.65 | 2.04 / 1.10 | 1.85 / 0.85 | 2.22 / 0.85 |
+| Time for the interview, 4 runs | 30 to 35 s | 3.6 to 4.7 s | 3.1 to 3.2 s | 3.4 to 3.5 s |
+| Peak memory on the interview | 5.6 GB | 0.4 GB | 0.4 GB | 0.55 GB |
+| Artificial hour, lost of 365 sentences | 108 | not counted | 20 | 11 |
+| The same after this tool's volume step | 2 | not run | 1 | 1 |
+
+The 95% interval of the difference to Whisper excludes zero on both FLEURS sets and KAN. Against the first Zipformer2, v7 is better on FLEURS and level on KAN. Its page says that one of its two training runs had extra Hebrew FLEURS examples, without saying which part, so the FLEURS gain may not carry over to other speech.
+
+v7 writes about as many sentence ends as Whisper (7.1 against 6.4 per 100 words on read sentences) and gives a start time per word piece but no lines, so speaker labels would need lines built first. Its page allows non-commercial research only, because part of the training speech (CoSIH) is limited to that. This tool is MIT, so it could not be offered to its users as it is. English was not run: the page lists English, but has only 5 English clips of its own as evidence.
+
+Published, not measured here: ivrit.ai's leaderboard of 24 December 2026, mean WER over its 9 Hebrew sets. Soniox v6 12.8%, at 0.10 USD per hour of audio, against 15.1% for `ivrit-ai/whisper-large-v3-ct2`, the same Hebrew model this tool uses in another format. Soniox is ahead on five sets (read sentences, spoken numbers and phone calls) and behind on four, among them KAN (9.3 against 8.0) and WhatsApp messages (8.3 against 7.2). The phone calls are the HUJI corpus, 30 calls between friends and family: 17.4 against 22.7 once hesitations are taken out of the correct text, 19.4 against 27.8 with them. With Soniox the audio would leave the computer. Of the other open models there, only HebSTT he v11 has a lower mean (15.0), all of it from one set of spoken numbers; this Whisper is ahead of it on the other eight.
+
+What this does not show: phone calls, voice messages (where the v7 page claims its other variants are best, on its maker's own recordings), Windows, Linux, or a computer without a GPU. Files: `docs/PROGRESS.md`, `docs/DECISIONS.md` (row 11), `docs/tickets/zipformer2-hebrew-not-used.md`. The runner and results are in the test folder outside this repo.
+
 **2026-12-31: The Hebrew Zipformer2 model compared with Whisper and TinyASR (measurement and docs only; no change to the tool; downloads from Hugging Face and PyPI, no paid API calls). ✅ DONE: measured on one Mac only. Amit stays with Whisper (decision row 10).**
 Question: can `ivrit-ai/zipformer2-66m-streaming-he` (revision `ee769a2a`, by Yakov Kolani, CC BY 4.0, 72 MB as int8) replace Whisper for Hebrew here. Result: it makes clearly more word errors than Whisper and is about as good as TinyASR: behind it on read sentences, level with it on broadcast clips. It ran with sherpa-onnx 2.0.4 on the CPU, 4 threads, greedy decoding, on the same clips and with the same scoring as the TinyASR comparison below. The Whisper and TinyASR figures are the ones on file, from before the volume fix.
 
