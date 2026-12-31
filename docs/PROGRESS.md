@@ -3,6 +3,9 @@
 Newest first. See the `devlog` conventions: each entry states what shipped, its
 scope, its status, and the proof.
 
+**2026-12-31: Published X post with the TinyASR comparison (docs only, public). ✅ DONE**
+Amit published the Hebrew post, with his edits, as a quote of Pavel Durov's post: https://x.com/razamit/status/2138642465758253133. The text as posted and the picture are in `docs/posts/2026-12-31_x_tinyasr-against-whisper.md`. Privacy gate passed at posted. Files: that post file, `docs/PROGRESS.md`.
+
 **2026-12-31: TinyASR compared with the Whisper models this tool uses, in Hebrew and English (measurement and docs only; no change to the tool; downloads from GitHub, Hugging Face, PyPI, crates.io and rust-lang.org, no paid API calls). ✅ DONE: measured on one Mac only. Amit stays with Whisper (decision row 8).**
 Question: can TinyASR (published by Telegram, 32 to 38 MB per language pack) replace Whisper here. Result: it made more word errors on every set. In Hebrew it is much faster; in English it is about as fast as Whisper turbo. Both models got the same audio and the same text normalising. TinyASR ran at commit `c2e03f2`, native build, beam 4, 4 threads; Whisper ran with this tool's own MLX profiles and decoding settings. Apple M5 Pro, 64 GB.
 
