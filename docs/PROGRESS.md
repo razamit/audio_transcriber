@@ -3,6 +3,26 @@
 Newest first. See the `devlog` conventions: each entry states what shipped, its
 scope, its status, and the proof.
 
+**2026-12-31: The Hebrew Zipformer2 model compared with Whisper and TinyASR (measurement and docs only; no change to the tool; downloads from Hugging Face and PyPI, no paid API calls). ✅ DONE: measured on one Mac only. Waiting for Amit's choice.**
+Question: can `ivrit-ai/zipformer2-66m-streaming-he` (revision `ee769a2a`, by Yakov Kolani, CC BY 4.0, 72 MB as int8) replace Whisper for Hebrew here. Result: it makes clearly more word errors than Whisper and is about as good as TinyASR: behind it on read sentences, level with it on broadcast clips. It ran with sherpa-onnx 2.0.4 on the CPU, 4 threads, greedy decoding, on the same clips and with the same scoring as the TinyASR comparison below. The Whisper and TinyASR figures are the ones on file, from before the volume fix.
+
+| Public Hebrew set (WER / CER) | Whisper | TinyASR | Zipformer2 |
+|---|---|---|---|
+| FLEURS, read sentences, 792 clips | 17.45 / 8.76 | 20.73 / 10.21 | 23.03 / 10.85 |
+| The 500 FLEURS clips ivrit.ai marked clean | 10.11 / 3.42 | 13.93 / 4.79 | 15.82 / 5.35 |
+| KAN broadcast clips, 800 clips | 7.97 / 3.59 | 12.01 / 6.85 | 11.60 / 5.87 |
+| One interview, 5 minutes | 1.48 / 0.65 | 2.04 / 1.10 | 1.85 / 0.85 |
+| Time for the interview, 4 runs | 30 to 35 s | 3.6 to 4.7 s | 3.1 to 3.2 s |
+| Peak memory on the interview | 5.6 GB | 0.4 GB | 0.4 GB |
+
+The 95% interval of the difference to Whisper excludes zero on both FLEURS sets and KAN. Against TinyASR the word error difference on KAN does not exclude zero. The interview is one clip, so it has no interval.
+
+The artificial hour (365 sentences with very uneven volume, 6,237 words): Zipformer2 wrote 5,722 words and lost 20 sentences, all of them very quiet. On the audio after this tool's volume step it wrote 6,163 words and lost 1. Whisper lost 108 before that step and 2 with it. The hour took 50 s, with other work running on the Mac, and 1.2 GB of memory.
+
+What it gives: punctuation, with about half as many sentence ends as Whisper on read sentences (3.0 against 6.4 per 100 words) and a quarter on broadcast clips; a start time per word piece, no end times and no lines, so the speaker labels would need lines built from the words first, as with TinyASR. Labelling was not run. Its page says that English words inside Hebrew come out badly and that numbers come out as words or digits without a rule.
+
+What this does not show: Windows, Linux, phone calls, or a computer without a GPU. Whether the test sets were in its training is not known: the page names only ivrit.ai's own two test sets as removed. Its training texts were written by ivrit.ai's Whisper models. The compiled sherpa-onnx libraries were not inspected. Files: `docs/PROGRESS.md`. The script and results are in the test folder outside this repo.
+
 **2026-12-31: Whisper now hears a copy with the volume evened out, so very quiet speech is no longer dropped (code + tests + docs; test downloads from Hugging Face and PyPI, no paid API calls). 🟡 PARTIAL: both engines run for real on one Mac; Windows, Linux and an NVIDIA GPU not run. Pushed to main as `c33716c`.**
 Built as Amit chose (decision row 9). `decode_for_whisper` decodes as before, then `level_whisper_audio` pipes the samples through ffmpeg's `dynaudnorm`. The MLX engine now gets those samples instead of the path, so both engines hear the same audio. The recording is only read, nothing is saved, and the speaker labels still use the original levels. Through the tool's own engines, on 14 Hebrew sentences of which 5 are very quiet: lost 5 of 5 before and 0 after, in mlx-whisper and in faster-whisper (CPU), with the last time unchanged. Under music the errors stayed the same (63 against 64 in about 4,000 words). The review found that a joined file with a change of sample rate or channel count lost audio in the first version; fixed in a second step and tested. One small change: an empty but valid file now ends with an error on the Mac too, as it already did with faster-whisper. Known limit: quiet replies of about 2 seconds or less are only partly helped. Proof: 268 tests pass. Files: `audio_decoding.py`, `engines/mlx_engine.py`, `engines/faster_whisper_engine.py`, `tests/test_faster_whisper_engine.py`, `README.md`, `docs/DECISIONS.md`, `docs/PROGRESS.md`, `docs/tickets/whisper-drops-speech-much-quieter-than-the-rest.md` (closed).
 
