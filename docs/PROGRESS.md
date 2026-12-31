@@ -3,6 +3,31 @@
 Newest first. See the `devlog` conventions: each entry states what shipped, its
 scope, its status, and the proof.
 
+**2026-12-31: TinyASR compared with the Whisper models this tool uses, in Hebrew and English (measurement and docs only; no change to the tool; downloads from GitHub, Hugging Face, PyPI, crates.io and rust-lang.org, no paid API calls). ✅ DONE: measured on one Mac only. Amit stays with Whisper (decision row 8).**
+Question: can TinyASR (published by Telegram, 32 to 38 MB per language pack) replace Whisper here. Result: it made more word errors on every set. In Hebrew it is much faster; in English it is about as fast as Whisper turbo. Both models got the same audio and the same text normalising. TinyASR ran at commit `c2e03f2`, native build, beam 4, 4 threads; Whisper ran with this tool's own MLX profiles and decoding settings. Apple M5 Pro, 64 GB.
+
+| Public set | Clips, hours | Whisper WER / CER | TinyASR WER / CER |
+|---|---|---|---|
+| Hebrew, FLEURS, read sentences | 792, 2.05 | 17.45 / 8.76 | 20.73 / 10.21 |
+| Hebrew, the 500 FLEURS clips ivrit.ai marked clean | 500, 1.14 | 10.11 / 3.42 | 13.93 / 4.79 |
+| Hebrew, KAN broadcast clips | 800, 0.69 | 7.97 / 3.59 | 12.01 / 6.85 |
+| Hebrew, one interview | 1, 0.08 | 1.48 / 0.65 | 2.04 / 1.10 |
+| English, FLEURS, read sentences | 647, 1.77 | 5.03 / 2.27 | 7.93 / 3.64 |
+| English, LibriSpeech, audiobooks | 500, 0.98 | 3.85 / 1.66 | 7.63 / 3.35 |
+| English, AMI, distant meeting microphone | 800, 0.91 | 42.00 / 32.68 | 45.09 / 36.52 |
+| English, Earnings-22, long calls, fillers removed | 3, 1.83 | 19.07 / 12.39 | 23.23 / 15.33 |
+
+The 95% interval of the difference excludes zero on both FLEURS sets, the clean subset, KAN and LibriSpeech (6 speakers only). The interview, AMI (2 meetings) and Earnings-22 (3 calls) are too few for an interval. On AMI, TinyASR returned nothing for 172 of 800 clips, and Whisper's text was much too long or repeated itself on 101.
+
+| Long public recordings, one model at a time | Audio | Whisper | TinyASR |
+|---|---|---|---|
+| Hebrew, the interview, 4 runs | 5.0 min | 30 to 35 s (about 9x realtime) | 3.6 to 4.7 s (about 78x) |
+| English, Earnings-22, one run | 110.0 min | 85 s (77x) | 70 s (94x) |
+
+Peak memory: Whisper 5.6 GB on the interview and 7.8 GB on Earnings-22, TinyASR 0.4 GB on the interview. One artificial test: the first 365 FLEURS Hebrew sentences joined into one hour with half-second gaps. Whisper wrote 4,383 of the 6,237 reference words (70%), TinyASR 5,956 (95%). Its time there (204 s against 44 s) is left out of the table, because Whisper skipped text.
+
+What this does not show: anything on Windows, Linux or a computer without a GPU; speaker labels with TinyASR; Hebrew phone calls against a correct text (no free set found, and ivrit.ai's two best sets need a login). Neither model's published training list names these test sets, but neither list is complete. Published figures agree with ours: TinyASR FLEURS 7.8 English and 20.3 Hebrew, ivrit's Whisper 17.6 and 10.3 on the full and clean Hebrew FLEURS. The unit tests ran on this Mac: 264 pass. What a switch would need is in `docs/tickets/tinyasr-as-another-engine.md`. The scripts, public data and results are in a test folder outside this repo.
+
 **2026-12-03: The /transcribe flow is one process: naming is asked up front with language and speakers, and `run --name-speakers` opens the naming window itself when the labelled transcription succeeds (offline code + tests + docs; no paid API calls). 🟡 PARTIAL: unit-tested only; the flow has not been run from an installed plugin, and no real transcription or window was run for this change.**
 Before this, the skill asked language and speakers, ran `plugin_runner.py run`, and then, as a separate step 7, ran `plugin_runner.py name` to open the naming window. Amit wanted one whole process (decision row 7, building on rows 5 and 6). Now `run` takes a runner-own `--name-speakers` (before `--`, also recognised without it). After a run with `ok` true and `result.speakers` above 0 it calls the existing `open_naming_window` on `result.output` and puts that report under a top-level `"naming"` key; without the flag, after a failed run, or with `speakers` null or 0, `"naming"` is null. The exit code and `ok` stay the transcription's: a window that does not open, and any unexpected error while opening it (reason `naming_failed`), only give `opened` false. The naming report holds no transcript text, so the run JSON keeps the privacy rule. The skill takes `names` or `nonames` after `speakers`, asks "If speaker labels are on, name the speakers when the transcription finishes?" in the same AskUserQuestion call as language and speakers, passes `--name-speakers`, and reports the `naming` field instead of running `name`; the old step 7 is gone and the skill no longer lists `name`. The `name` subcommand is unchanged and still tested. `status` and `install` refuse `--name-speakers` as a usage error. Not verified: the new flow from an installed plugin (the question dialog, the window opening at the end of a real background run, and how Claude reports `naming`); the Windows and Linux windows remain unrun as before (ticket `naming-window-never-run-on-windows-or-linux.md`). Proof: `.venv/bin/python -m unittest discover -s tests -t .` gave `Ran 264 tests ... OK` (250 before; 14 new in `tests/test_run_and_name.py`: flag plus speakers opens the window and nests the report, speakers null or 0 and no flag give null with no window, exit 1, 2 and a missing result line open nothing, an `open` failure, a remote session, a headerless transcript and an unexpected error keep `ok` true and exit 0, the JSON is ASCII and holds no transcript text in every case, the flag works with and without `--`). Files: `plugin_runner.py`, `claude_plugin/run_and_name.py` (new), `skills/transcribe/SKILL.md`, `tests/test_run_and_name.py` (new), `README.md`, `docs/DECISIONS.md` (row 7), `docs/PROGRESS.md`. Version: `version.py` bumped from 1.1.0 to 1.2.0 at Amit's request, since the plugin runner's contract gained a flag and a report field; its docstring now names the runner contract too, and `tests/test_cli_arguments.py` asserts 1.2.0. `plugin.json` still has no version (decision row 4e).
 
