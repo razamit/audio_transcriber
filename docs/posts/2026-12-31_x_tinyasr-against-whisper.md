@@ -32,3 +32,9 @@ Privacy gate: passed 2026-12-31 (posted).
 Text read from the public post page; blank lines, if any, are not kept by that reading.
 
 Privacy gate at posted, item by item: no client named or identifiable; nothing drawn from `docs/emails/` or `docs/calls/`; no credentials, hostnames or user paths in the text or the picture; nothing unannounced; no personal data; every number is in the 2026-12-31 progress entry, rounded. The one figure Amit added, 36 MB, is the Hebrew pack in the unit TinyASR's own card uses (36.0 MiB; 37.8 MB on disk). All audio behind the numbers is public.
+
+## Reply about Zipformer2
+
+Text Amit chose on 2026-12-31 as his reply to the person who brought up Zipformer2. He posts it himself. Not confirmed as posted here, and no link yet. Source: the 2026-12-31 progress entry on Zipformer2 and decision row 10. Privacy gate on the draft: passed, public test sets only, nobody named.
+
+הרצתי את Zipformer2 על אותם סטים בעברית. 15.8% מילים שגויות מול 10.1% של Whisper במשפטים מוקראים ו 11.6% מול 8.0% בקטעים של כאן. מצד שני הוא סיים ראיון של 5 דקות ב 3 שניות עם 0.4 GB זיכרון במקום 5.6
