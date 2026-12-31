@@ -3,6 +3,9 @@
 Newest first. See the `devlog` conventions: each entry states what shipped, its
 scope, its status, and the proof.
 
+**2026-12-31: Why Whisper lost whole sentences in the artificial Hebrew hour (measurement and docs only; no change to the tool; no paid API calls). 🟡 PARTIAL: cause found and fixes measured on one Mac; none built, waiting for Amit's choice.**
+The lost sentences are the quiet ones. In the first 60, the 21 that are far below the rest in level are exactly the 21 that went missing; brought to one level, 1 of them is lost. Speech 20 dB quieter than the rest survives, trouble starts near 30 dB, at 40 dB most of it is gone, in Hebrew and in English. So the 70% in the entry below comes from the uneven level of the joined recordings, not from the length of the file. Evening out the level with one ffmpeg filter brought the hour from 108 lost sentences to 2 (6,146 of 6,237 words written) and left clean speech as it was. Not shown: how often real recordings differ this much, anything on Windows, Linux or faster-whisper, and speaker labels for a very quiet speaker. Table, routes and limits: `docs/tickets/whisper-drops-speech-much-quieter-than-the-rest.md`. Files: that ticket, `docs/PROGRESS.md`. Scripts and results are in the test folder outside this repo.
+
 **2026-12-31: Published X post with the TinyASR comparison (docs only, public). ✅ DONE**
 Amit published the Hebrew post, with his edits, as a quote of Pavel Durov's post: https://x.com/razamit/status/2138642465758253133. The text as posted and the picture are in `docs/posts/2026-12-31_x_tinyasr-against-whisper.md`. Privacy gate passed at posted. Files: that post file, `docs/PROGRESS.md`.
 
