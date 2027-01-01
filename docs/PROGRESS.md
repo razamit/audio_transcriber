@@ -3,6 +3,9 @@
 Newest first. See the `devlog` conventions: each entry states what shipped, its
 scope, its status, and the proof.
 
+**2027-01-01: The X post about the models suggested in the replies is out (docs only; no change to the tool; no paid API calls). ✅ DONE.**
+Amit published the Hebrew post, with his edits, as a quote of his post of 2026-12-31: https://x.com/razamit/status/2138955816799481975. The text as posted is in `docs/posts/2027-01-01_x_models-suggested-in-replies.md`. It covers the two Zipformer2 versions that were measured; Soniox and the leaderboard are not in it. Proof: a script compared every number in the post with the draft, none was changed, and the draft's numbers come from the two 2026-12-31 entries below. New in the post and not measured: that one of these models followed by an LLM pass over the text is a good option when something fast and light is needed. Files: `docs/PROGRESS.md`, `docs/posts/2027-01-01_x_models-suggested-in-replies.md` (new).
+
 **2026-12-31: The models suggested in the replies to the X post, checked against Whisper (measurement and docs only; no change to the tool; downloads from Hugging Face and PyPI, no paid API calls). ✅ DONE: measured on one Mac only. Amit stays with Whisper (decision row 11).**
 All 8 direct replies and the 3 answers under them were read through X search in the Grok CLI. X shows 8 replies and 0 quotes, and the search found no quote post. What they suggest:
 
